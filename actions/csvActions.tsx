@@ -1132,7 +1132,62 @@ export async function uploadCsvToSyncService(csvContent: string): Promise<{ succ
       if (nonEmptyLines.length <= 1) {
         throw new Error(`Refusing to upload blank CSV (${nonEmptyLines.length} line${nonEmptyLines.length === 1 ? '' : 's'} — header only, no data rows).`);
       }
-      
+
+      // Drop-guard: refuse uploads that would mass-delete sync inventory.
+      // If the row count drops more than 30% from the last successful upload,
+      // trip the guard and start a 30-minute cooldown. While tripped, every
+      // attempt is evaluated against a +/-10% recovery window around the
+      // baseline at trip time — a recovered file lifts the block early; any
+      // other size is refused, even after the cooldown has elapsed. The
+      // Danger Zone route bypasses this wrapper and remains the manual override.
+      const dataRowCount = nonEmptyLines.length - 1;
+      const DROP_TRIP = 0.30;
+      const RECOVERY_BAND = 0.10;
+      const COOLDOWN_MS = 30 * 60_000;
+      const settingsDoc = await getSchedulerSettings();
+      const baseline: number | null = settingsDoc?.uploadBaselineRowCount ?? null;
+      const blockedUntil: Date | null = settingsDoc?.uploadBlockedUntil ?? null;
+      const blockBaseline: number | null = settingsDoc?.uploadBlockBaseline ?? null;
+      const now = new Date();
+
+      if (blockedUntil && blockBaseline != null) {
+        // Every attempt during a blocked state is evaluated against the
+        // +/-10% recovery window. Recovery clears the block immediately and
+        // ends the 30-minute timer early. If not recovered, the upload is
+        // refused regardless of whether the cooldown has elapsed — the block
+        // only lifts on recovery, never on a mass-deletion-sized file.
+        const low = blockBaseline * (1 - RECOVERY_BAND);
+        const high = blockBaseline * (1 + RECOVERY_BAND);
+        if (dataRowCount >= low && dataRowCount <= high) {
+          await updateSchedulerSettings({
+            uploadBlockedUntil: null,
+            uploadBlockBaseline: null
+          });
+          console.log(`✅ Upload drop-guard recovered at ${dataRowCount} rows (baseline ${blockBaseline}); timer cleared.`);
+        } else {
+          const remainingMs = blockedUntil.getTime() - now.getTime();
+          const timerMsg = remainingMs > 0
+            ? `cooldown has ${Math.ceil(remainingMs / 60_000)} minute(s) remaining`
+            : `cooldown elapsed, still waiting for recovery`;
+          throw new Error(
+            `Upload drop-guard active (${timerMsg}): ${dataRowCount} rows is outside +/-10% ` +
+            `of baseline ${blockBaseline} (required: ${Math.round(low)}-${Math.round(high)}).`
+          );
+        }
+      } else if (baseline != null && dataRowCount < baseline * (1 - DROP_TRIP)) {
+        const dropPct = ((1 - dataRowCount / baseline) * 100).toFixed(1);
+        const until = new Date(now.getTime() + COOLDOWN_MS);
+        await updateSchedulerSettings({
+          uploadBlockedUntil: until,
+          uploadBlockBaseline: baseline
+        });
+        throw new Error(
+          `Upload drop-guard tripped: ${dataRowCount} rows is a ${dropPct}% drop from ` +
+          `baseline ${baseline} (limit 30%). Cooldown until ${until.toISOString()}; ` +
+          `uploads resume once row count is within +/-10% of ${baseline}.`
+        );
+      }
+
       // Initialize sync service
       const syncService = new SyncService(companyId, apiToken);
       
@@ -1152,11 +1207,13 @@ export async function uploadCsvToSyncService(csvContent: string): Promise<{ succ
       console.log('==============================');
       
       if ('success' in result && result.success) {
-        // Update database with upload status
+        // Update database with upload status. Advance the drop-guard baseline
+        // to the current row count only on a successful push.
         await updateSchedulerSettings({
           lastUploadAt: new Date(),
           lastUploadStatus: 'success',
-          lastUploadId: (result as { uploadId?: string })?.uploadId
+          lastUploadId: (result as { uploadId?: string })?.uploadId,
+          uploadBaselineRowCount: dataRowCount
         });
         
         console.log('✅ CSV content uploaded to sync service successfully');
@@ -1297,6 +1354,9 @@ export async function updateSchedulerSettings(updates: {
   totalRuns?: number;
   lowSeatAutoStop?: boolean;
   lowSeatThreshold?: number;
+  uploadBaselineRowCount?: number | null;
+  uploadBlockedUntil?: Date | null;
+  uploadBlockBaseline?: number | null;
 }) {
   await dbConnect();
   try {

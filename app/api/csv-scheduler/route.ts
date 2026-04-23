@@ -272,6 +272,9 @@ interface SchedulerResponse {
     lowSeatThreshold: number;
     minSeatFilter: number;
     minSeatFilterMode: 'row' | 'section';
+    uploadBaselineRowCount: number | null;
+    uploadBlockedUntil: Date | null;
+    uploadBlockBaseline: number | null;
   };
   metrics?: {
     totalRuns: number;
@@ -314,6 +317,9 @@ export async function GET(request: Request) {
         lowSeatThreshold: settings.lowSeatThreshold ?? 10,
         minSeatFilter: settings.minSeatFilter ?? 0,
         minSeatFilterMode: settings.minSeatFilterMode ?? 'section',
+        uploadBaselineRowCount: settings.uploadBaselineRowCount ?? null,
+        uploadBlockedUntil: settings.uploadBlockedUntil ?? null,
+        uploadBlockBaseline: settings.uploadBlockBaseline ?? null,
       }
     };
 
