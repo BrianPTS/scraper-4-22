@@ -1201,7 +1201,15 @@ const ExportCsvPage: React.FC = () => {
             </summary>
             <div className="p-5 space-y-4">
               <div className="border border-red-200 bg-red-50/30 rounded-lg p-4">
-                <h4 className="text-sm font-semibold text-red-800 mb-1">Manual CSV Upload (allows empty)</h4>
+                <div className="flex items-center justify-between mb-1 gap-2">
+                  <h4 className="text-sm font-semibold text-red-800">Manual CSV Upload (allows empty)</h4>
+                  <a
+                    href="/api/danger-blank-csv"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-red-700 hover:text-red-900 underline underline-offset-2 whitespace-nowrap"
+                  >
+                    Download blank CSV
+                  </a>
+                </div>
                 <p className="text-[11px] text-red-600/70 mb-3">
                   Upload a CSV file directly to Sync. This is the <strong>only</strong> path that can push an empty or header-only CSV.
                   Scheduled runs and manual exports always refuse blank CSVs.

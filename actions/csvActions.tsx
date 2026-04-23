@@ -814,9 +814,13 @@ async function processBatch(batch: ConsecutiveGroupDocument[]): Promise<CsvRow[]
       row: inventory?.row || "",
       seats: seatsString,
       barcodes: inventory?.barcodes || "",
-      internal_notes: ALL_TEAMS_LOWER.some(team => (doc.event_name || "").toLowerCase().includes(team))
-        ? "-tnow -tmplus -geek"
-        : "-tnow -tmplus",
+      internal_notes: (() => {
+        const base = ALL_TEAMS_LOWER.some(team => (doc.event_name || "").toLowerCase().includes(team))
+          ? "-tnow -tmplus -geek"
+          : "-tnow -tmplus";
+        const dbNotes = (inventory?.notes || "").trim();
+        return dbNotes ? `${base} ${dbNotes}` : base;
+      })(),
       public_notes: publicNotes,
       tags,
       list_price: Number(adjustedListPrice.toFixed(2)),
