@@ -81,22 +81,19 @@ const schedulerSettingsSchema = new mongoose.Schema({
     default: 'section'
   },
   // Row count of the most recent successful upload. Used as the baseline for
-  // the >30% drop guard. Null until the first successful upload.
+  // the >30% drop-guard trip AND for the +/-10% recovery check while blocked.
+  // Only advanced on a successful upload, so it is stable while the guard is
+  // tripped. Null until the first successful upload.
   uploadBaselineRowCount: {
     type: Number,
     default: null
   },
-  // When set to a future Date, uploads through uploadCsvToSyncService are
-  // refused until the 30-minute cooldown expires AND the next attempt is
-  // within +/-10% of uploadBlockBaseline. Null when not in a blocked state.
+  // Set to a future Date when the drop-guard trips. Uploads through
+  // uploadCsvToSyncService are refused while the guard is tripped, except
+  // when the incoming row count is within +/-10% of uploadBaselineRowCount
+  // (recovery), which lifts the block and ends the timer early.
   uploadBlockedUntil: {
     type: Date,
-    default: null
-  },
-  // Frozen baseline value at the moment the block was triggered. The +/-10%
-  // recovery window after the cooldown is measured against this value.
-  uploadBlockBaseline: {
-    type: Number,
     default: null
   },
   createdAt: {

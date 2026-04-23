@@ -274,7 +274,6 @@ interface SchedulerResponse {
     minSeatFilterMode: 'row' | 'section';
     uploadBaselineRowCount: number | null;
     uploadBlockedUntil: Date | null;
-    uploadBlockBaseline: number | null;
   };
   metrics?: {
     totalRuns: number;
@@ -319,7 +318,6 @@ export async function GET(request: Request) {
         minSeatFilterMode: settings.minSeatFilterMode ?? 'section',
         uploadBaselineRowCount: settings.uploadBaselineRowCount ?? null,
         uploadBlockedUntil: settings.uploadBlockedUntil ?? null,
-        uploadBlockBaseline: settings.uploadBlockBaseline ?? null,
       }
     };
 
